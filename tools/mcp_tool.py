@@ -1183,8 +1183,13 @@ def _run_on_mcp_loop(coro, timeout: float = 30):
     deadline = None if timeout is None else time.monotonic() + timeout
 
     while True:
+        if future.done():
+            return future.result(timeout=0)
+
         if is_interrupted():
-            future.cancel()
+            cancel_requested = future.cancel()
+            if not cancel_requested and future.done():
+                return future.result(timeout=0)
             raise InterruptedError("User sent a new message")
 
         wait_timeout = 0.1
