@@ -1949,13 +1949,32 @@ class AIAgent:
         """Remove reasoning/thinking blocks from content, returning only visible text."""
         if not content:
             return ""
+
         # Strip all reasoning tag variants: <think>, <thinking>, <THINKING>,
-        # <reasoning>, <REASONING_SCRATCHPAD>, <thought> (Gemma 4)
-        content = re.sub(r'<think>.*?</think>', '', content, flags=re.DOTALL)
-        content = re.sub(r'<thinking>.*?</thinking>', '', content, flags=re.DOTALL | re.IGNORECASE)
-        content = re.sub(r'<reasoning>.*?</reasoning>', '', content, flags=re.DOTALL)
-        content = re.sub(r'<REASONING_SCRATCHPAD>.*?</REASONING_SCRATCHPAD>', '', content, flags=re.DOTALL)
-        content = re.sub(r'<thought>.*?</thought>', '', content, flags=re.DOTALL | re.IGNORECASE)
+        # <reasoning>, <REASONING_SCRATCHPAD>, <thought> (Gemma 4).
+        # Use case-insensitive matching for every variant so a casing mismatch
+        # cannot leak hidden reasoning in the final user-facing response.
+        for tag in ("think", "thinking", "reasoning", "REASONING_SCRATCHPAD", "thought"):
+            content = re.sub(
+                rf'<{tag}>.*?</{tag}>',
+                '',
+                content,
+                flags=re.DOTALL | re.IGNORECASE,
+            )
+
+        # If generation stops after opening a reasoning block, there may be no
+        # closing tag for the paired-block regex above to consume. Treat an
+        # opening tag at a block boundary as hidden reasoning through EOF; this
+        # mirrors the streaming filters and prevents truncated thoughts from
+        # being returned as normal answer text.
+        content = re.sub(
+            r'(^[ \t]*|(?<=\n)[ \t]*)'
+            r'<(?:think|thinking|reasoning|thought|REASONING_SCRATCHPAD)>.*$',
+            lambda m: m.group(1),
+            content,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+
         content = re.sub(r'</?(?:think|thinking|reasoning|thought|REASONING_SCRATCHPAD)>\s*', '', content, flags=re.IGNORECASE)
         return content
 
