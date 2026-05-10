@@ -253,6 +253,9 @@ class TestHasContentAfterThinkBlock:
     def test_only_think_block_returns_false(self, agent):
         assert agent._has_content_after_think_block("<think>reasoning</think>") is False
 
+    def test_unclosed_think_block_returns_false(self, agent):
+        assert agent._has_content_after_think_block("<think>reasoning without close") is False
+
     def test_content_after_think_returns_true(self, agent):
         assert (
             agent._has_content_after_think_block("<think>r</think> actual answer")
@@ -294,6 +297,13 @@ class TestStripThinkBlocks:
     def test_orphaned_opening_think_tag(self, agent):
         result = agent._strip_think_blocks("<think>orphaned reasoning without close")
         assert "<think>" not in result
+        assert "orphaned reasoning" not in result
+        assert result == ""
+
+    def test_unclosed_think_after_visible_prefix(self, agent):
+        result = agent._strip_think_blocks("visible answer\n<think>hidden reasoning")
+        assert result == "visible answer\n"
+        assert "hidden reasoning" not in result
 
     def test_mixed_orphaned_and_paired_tags(self, agent):
         text = "stray</think><think>paired reasoning</think> visible"
@@ -301,6 +311,11 @@ class TestStripThinkBlocks:
         assert "</think>" not in result
         assert "<think>" not in result
         assert "visible" in result
+
+    def test_uppercase_think_block_removed(self, agent):
+        result = agent._strip_think_blocks("<THINK>internal reasoning</THINK> answer")
+        assert "internal reasoning" not in result
+        assert "answer" in result
 
     def test_thought_block_removed(self, agent):
         """Gemma 4 uses <thought> tags for inline reasoning."""
@@ -312,6 +327,7 @@ class TestStripThinkBlocks:
     def test_orphaned_thought_tag(self, agent):
         result = agent._strip_think_blocks("<thought>orphaned reasoning without close")
         assert "<thought>" not in result
+        assert "orphaned reasoning" not in result
 
 
 class TestExtractReasoning:
