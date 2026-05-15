@@ -91,6 +91,17 @@ class TestRealReasoningBlock:
         assert "Here is my answer" in full
         assert "I need to analyze" not in full  # reasoning was suppressed
 
+    def test_uppercase_think_at_start_of_stream(self):
+        """Qwen-style '<THINK>reasoning</THINK>answer' should suppress reasoning."""
+        cli = _make_cli_stub()
+        cli._stream_delta("<THINK>internal")
+        assert cli._in_reasoning_block
+        cli._stream_delta(" reasoning</THINK>Here is my answer")
+        assert not cli._in_reasoning_block
+        full = "".join(cli._emitted)
+        assert "Here is my answer" in full
+        assert "internal reasoning" not in full
+
     def test_think_after_newline(self):
         """'text\\n<think>' should trigger reasoning block."""
         cli = _make_cli_stub()
