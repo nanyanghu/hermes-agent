@@ -770,6 +770,12 @@ class TestFilterAndAccumulate:
         c._filter_and_accumulate("<THINKING>caps</THINKING>answer")
         assert c._accumulated == "answer"
 
+    def test_uppercase_THINK_tag_variant(self):
+        """Qwen-style uppercase <THINK> blocks should not leak to gateways."""
+        c = _make_consumer()
+        c._filter_and_accumulate("<THINK>caps reasoning</THINK>answer")
+        assert c._accumulated == "answer"
+
     def test_prose_mention_not_stripped(self):
         """<think> mentioned mid-line in prose should NOT trigger filtering."""
         c = _make_consumer()

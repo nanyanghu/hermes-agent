@@ -275,6 +275,11 @@ class TestStripThinkBlocks:
         assert "reasoning" not in result
         assert "answer" in result
 
+    def test_uppercase_think_block_removed(self, agent):
+        result = agent._strip_think_blocks("<THINK>reasoning</THINK> answer")
+        assert "reasoning" not in result
+        assert "answer" in result
+
     def test_multiline_block_removed(self, agent):
         text = "<think>\nline1\nline2\n</think>\nvisible"
         result = agent._strip_think_blocks(text)
