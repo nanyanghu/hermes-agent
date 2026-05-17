@@ -722,6 +722,23 @@ class TestModelContextLength:
         result = _normalize_config_for_web(cfg)
         assert result["model_context_length"] == 0
 
+    def test_normalize_preserves_integral_numeric_context_length(self):
+        """normalize should preserve context_length values accepted by the agent."""
+        from hermes_cli.web_server import _normalize_config_for_web
+
+        for value in (200000.0, "200000", "200000.0"):
+            cfg = {"model": {"default": "test/model", "context_length": value}}
+            result = _normalize_config_for_web(cfg)
+            assert result["model_context_length"] == 200000
+
+    def test_normalize_fractional_context_length_yields_zero(self):
+        """normalize should not truncate fractional token counts."""
+        from hermes_cli.web_server import _normalize_config_for_web
+
+        cfg = {"model": {"default": "test/model", "context_length": 200000.5}}
+        result = _normalize_config_for_web(cfg)
+        assert result["model_context_length"] == 0
+
     def test_denormalize_writes_context_length_into_model_dict(self):
         """denormalize should write model_context_length back into model dict."""
         from hermes_cli.web_server import _denormalize_config_from_web
@@ -805,6 +822,22 @@ class TestModelContextLength:
         assert isinstance(result["model"], dict)
         assert result["model"]["context_length"] == 32000
 
+    def test_denormalize_coerces_integral_float_context_length(self):
+        """denormalize should preserve JSON/YAML numeric context values."""
+        from hermes_cli.web_server import _denormalize_config_from_web
+        from hermes_cli.config import save_config
+
+        save_config({
+            "model": {"default": "test/model", "provider": "openrouter"}
+        })
+
+        result = _denormalize_config_from_web({
+            "model": "test/model",
+            "model_context_length": 32000.0,
+        })
+        assert isinstance(result["model"], dict)
+        assert result["model"]["context_length"] == 32000
+
 
 class TestModelContextLengthSchema:
     """Tests for model_context_length placement in CONFIG_SCHEMA."""
@@ -870,6 +903,24 @@ class TestModelInfoEndpoint:
         assert data["auto_context_length"] == 200000
         assert data["config_context_length"] == 100000
         assert data["effective_context_length"] == 100000  # override wins
+
+    def test_model_info_with_integral_float_context_length(self, monkeypatch):
+        import hermes_cli.web_server as ws
+
+        monkeypatch.setattr(ws, "load_config", lambda: {
+            "model": {
+                "default": "anthropic/claude-opus-4.6",
+                "provider": "openrouter",
+                "context_length": 100000.0,
+            }
+        })
+
+        with patch("agent.model_metadata.get_model_context_length", return_value=200000):
+            resp = self.client.get("/api/model/info")
+
+        data = resp.json()
+        assert data["config_context_length"] == 100000
+        assert data["effective_context_length"] == 100000
 
     def test_model_info_auto_detect_when_no_override(self, monkeypatch):
         import hermes_cli.web_server as ws
