@@ -12,6 +12,7 @@ Usage:
 import asyncio
 import json
 import logging
+import math
 import secrets
 import sys
 import threading
@@ -434,10 +435,35 @@ def _normalize_config_for_web(config: Dict[str, Any]) -> Dict[str, Any]:
         # Extract context_length before flattening the dict
         ctx_len = model_val.get("context_length", 0)
         config["model"] = model_val.get("default", model_val.get("name", ""))
-        config["model_context_length"] = ctx_len if isinstance(ctx_len, int) else 0
+        config["model_context_length"] = _coerce_context_length(ctx_len)
     else:
         config["model_context_length"] = 0
     return config
+
+
+def _coerce_context_length(value: Any) -> int:
+    """Return a positive integer context length, or 0 for auto/invalid values."""
+    if value is None or isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return value if value > 0 else 0
+    if isinstance(value, float):
+        if math.isfinite(value) and value.is_integer():
+            coerced = int(value)
+            return coerced if coerced > 0 else 0
+        return 0
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return 0
+        try:
+            return _coerce_context_length(int(stripped))
+        except ValueError:
+            try:
+                return _coerce_context_length(float(stripped))
+            except ValueError:
+                return 0
+    return 0
 
 
 @app.get("/api/config")
@@ -507,9 +533,7 @@ def get_model_info():
         except Exception:
             auto_ctx = 0
 
-        config_ctx_int = 0
-        if isinstance(config_ctx, int) and config_ctx > 0:
-            config_ctx_int = config_ctx
+        config_ctx_int = _coerce_context_length(config_ctx)
 
         # Effective is what the agent actually uses
         effective_ctx = config_ctx_int if config_ctx_int > 0 else auto_ctx
@@ -563,11 +587,7 @@ def _denormalize_config_from_web(config: Dict[str, Any]) -> Dict[str, Any]:
 
     # Extract and remove model_context_length before processing model
     ctx_override = config.pop("model_context_length", 0)
-    if not isinstance(ctx_override, int):
-        try:
-            ctx_override = int(ctx_override)
-        except (TypeError, ValueError):
-            ctx_override = 0
+    ctx_override = _coerce_context_length(ctx_override)
 
     model_val = config.get("model")
     if isinstance(model_val, str) and model_val:
