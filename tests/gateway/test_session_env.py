@@ -133,6 +133,56 @@ def test_set_session_env_handles_missing_optional_fields():
     runner._clear_session_env(tokens)
 
 
+def test_executor_worker_keeps_gateway_session_context(monkeypatch):
+    """Agent worker threads must see contextvar-backed gateway metadata."""
+    from tools.cronjob_tools import _origin_from_env
+
+    runner = object.__new__(GatewayRunner)
+    source = SessionSource(
+        platform=Platform.TELEGRAM,
+        chat_id="-1001",
+        chat_name="Group",
+        chat_type="group",
+        user_id="123456",
+        user_name="alice",
+        thread_id="17585",
+    )
+    context = SessionContext(
+        source=source,
+        connected_platforms=[],
+        home_channels={},
+        session_key="tg:-1001:17585",
+    )
+
+    for name in (
+        "HERMES_SESSION_PLATFORM",
+        "HERMES_SESSION_CHAT_ID",
+        "HERMES_SESSION_CHAT_NAME",
+        "HERMES_SESSION_THREAD_ID",
+        "HERMES_SESSION_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    async def run_in_worker():
+        tokens = runner._set_session_env(context)
+        try:
+            loop = asyncio.get_running_loop()
+            bound = runner._bind_current_context(_origin_from_env)
+            return await loop.run_in_executor(None, bound)
+        finally:
+            runner._clear_session_env(tokens)
+
+    origin = asyncio.run(run_in_worker())
+
+    assert origin == {
+        "platform": "telegram",
+        "chat_id": "-1001",
+        "chat_name": "Group",
+        "thread_id": "17585",
+    }
+    assert os.getenv("HERMES_SESSION_PLATFORM") is None
+
+
 # ---------------------------------------------------------------------------
 # SESSION_KEY contextvars tests
 # ---------------------------------------------------------------------------
