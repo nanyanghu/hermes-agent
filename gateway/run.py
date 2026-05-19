@@ -6983,6 +6983,17 @@ class GatewayRunner:
             session_key=context.session_key,
         )
 
+    def _bind_current_context(self, func):
+        """Bind current contextvars so executor workers see session metadata."""
+        from contextvars import copy_context
+
+        context = copy_context()
+
+        def run_bound():
+            return context.run(func)
+
+        return run_bound
+
     def _clear_session_env(self, tokens: list) -> None:
         """Restore session context variables to their pre-handler values."""
         from gateway.session_context import clear_session_vars
@@ -8362,8 +8373,9 @@ class GatewayRunner:
             _agent_warning = _agent_warning_raw if _agent_warning_raw > 0 else None
             _warning_fired = False
             loop = asyncio.get_event_loop()
+            run_sync_with_context = self._bind_current_context(run_sync)
             _executor_task = asyncio.ensure_future(
-                loop.run_in_executor(None, run_sync)
+                loop.run_in_executor(None, run_sync_with_context)
             )
 
             _inactivity_timeout = False

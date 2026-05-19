@@ -18,8 +18,9 @@ running.  Background-task notifications and tool calls therefore routed
 to the wrong thread.
 
 ``contextvars.ContextVar`` values are *task-local*: each ``asyncio``
-task (and any ``run_in_executor`` thread it spawns) gets its own copy,
-so concurrent messages never interfere.
+task gets its own copy, so concurrent messages never interfere.  Code
+dispatched to executor threads must explicitly run under a copied
+context; ``GatewayRunner`` does this for the blocking agent worker.
 
 **Backward compatibility**
 
