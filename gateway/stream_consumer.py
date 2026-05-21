@@ -285,7 +285,9 @@ class GatewayStreamConsumer:
                 # Flush any held-back partial-tag buffer on stream end
                 # so trailing text that was waiting for a potential open
                 # tag is not lost.
+                ended_inside_think_block = False
                 if got_done:
+                    ended_inside_think_block = self._in_think_block
                     self._flush_think_buffer()
 
                 # Decide whether to flush an edit
@@ -322,7 +324,9 @@ class GatewayStreamConsumer:
                         self._last_sent_text = ""
                         self._last_edit_time = time.monotonic()
                         if got_done:
-                            self._final_response_sent = self._already_sent
+                            self._final_response_sent = (
+                                self._already_sent and not ended_inside_think_block
+                            )
                             return
                         if got_segment_break:
                             self._message_id = None
@@ -365,7 +369,14 @@ class GatewayStreamConsumer:
                     # mid-stream, send a single continuation/fallback message
                     # here instead of letting the base gateway path send the
                     # full response again.
-                    if self._accumulated:
+                    if ended_inside_think_block:
+                        # The visible stream is incomplete because the filter
+                        # intentionally suppressed everything after an unclosed
+                        # reasoning tag. Let the gateway's non-streaming final
+                        # send path deliver the agent's final_response instead
+                        # of treating this prefix as the complete answer.
+                        self._final_response_sent = False
+                    elif self._accumulated:
                         if self._fallback_final_send:
                             await self._send_fallback_final(self._accumulated)
                         elif current_update_visible:

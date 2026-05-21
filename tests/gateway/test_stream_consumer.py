@@ -879,3 +879,39 @@ class TestFilterAndAccumulateIntegration:
             await task
         except asyncio.CancelledError:
             pass
+
+    @pytest.mark.asyncio
+    async def test_unclosed_think_block_does_not_mark_final_sent(self):
+        """A filtered prefix is not the complete final response."""
+        adapter = MagicMock()
+        adapter.send = AsyncMock(
+            return_value=SimpleNamespace(success=True, message_id="msg_1")
+        )
+        adapter.edit_message = AsyncMock(
+            return_value=SimpleNamespace(success=True)
+        )
+        adapter.MAX_MESSAGE_LENGTH = 4096
+
+        consumer = GatewayStreamConsumer(
+            adapter,
+            "chat_test",
+            StreamConsumerConfig(edit_interval=0.01, buffer_threshold=5),
+        )
+
+        consumer.on_delta("Visible prefix\n<think>unfinished hidden content")
+        consumer.finish()
+
+        await asyncio.wait_for(consumer.run(), timeout=1)
+
+        assert consumer.already_sent is True
+        assert consumer.final_response_sent is False
+
+        all_calls = list(adapter.send.call_args_list) + list(
+            adapter.edit_message.call_args_list
+        )
+        sent_content = "\n".join(
+            (call.kwargs.get("content") or (call.args[0] if call.args else ""))
+            for call in all_calls
+        )
+        assert "Visible prefix" in sent_content
+        assert "unfinished hidden content" not in sent_content
