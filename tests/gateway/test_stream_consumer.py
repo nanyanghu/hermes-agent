@@ -879,3 +879,31 @@ class TestFilterAndAccumulateIntegration:
             await task
         except asyncio.CancelledError:
             pass
+
+    @pytest.mark.asyncio
+    async def test_unclosed_think_block_does_not_mark_final_sent(self):
+        """Unclosed think tags let gateway fallback send the full text."""
+        adapter = MagicMock()
+        adapter.send = AsyncMock(
+            return_value=SimpleNamespace(success=True, message_id="msg_1")
+        )
+        adapter.edit_message = AsyncMock(
+            return_value=SimpleNamespace(success=True)
+        )
+        adapter.MAX_MESSAGE_LENGTH = 4096
+
+        consumer = GatewayStreamConsumer(
+            adapter,
+            "chat_test",
+            StreamConsumerConfig(edit_interval=0.01, buffer_threshold=5),
+        )
+
+        consumer.on_delta("Visible prefix\n<think>text withheld until stream end")
+        consumer.finish()
+
+        await consumer.run()
+
+        assert consumer.already_sent is True
+        assert consumer.final_response_sent is False
+        sent_text = adapter.send.call_args_list[0][1]["content"]
+        assert sent_text == "Visible prefix\n"

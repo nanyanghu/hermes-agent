@@ -285,6 +285,7 @@ class GatewayStreamConsumer:
                 # Flush any held-back partial-tag buffer on stream end
                 # so trailing text that was waiting for a potential open
                 # tag is not lost.
+                unclosed_think_block = got_done and self._in_think_block
                 if got_done:
                     self._flush_think_buffer()
 
@@ -322,7 +323,9 @@ class GatewayStreamConsumer:
                         self._last_sent_text = ""
                         self._last_edit_time = time.monotonic()
                         if got_done:
-                            self._final_response_sent = self._already_sent
+                            self._final_response_sent = (
+                                self._already_sent and not unclosed_think_block
+                            )
                             return
                         if got_segment_break:
                             self._message_id = None
@@ -366,14 +369,16 @@ class GatewayStreamConsumer:
                     # here instead of letting the base gateway path send the
                     # full response again.
                     if self._accumulated:
-                        if self._fallback_final_send:
+                        if self._fallback_final_send and not unclosed_think_block:
                             await self._send_fallback_final(self._accumulated)
                         elif current_update_visible:
-                            self._final_response_sent = True
+                            self._final_response_sent = not unclosed_think_block
                         elif self._message_id:
-                            self._final_response_sent = await self._send_or_edit(self._accumulated)
+                            delivered = await self._send_or_edit(self._accumulated)
+                            self._final_response_sent = delivered and not unclosed_think_block
                         elif not self._already_sent:
-                            self._final_response_sent = await self._send_or_edit(self._accumulated)
+                            delivered = await self._send_or_edit(self._accumulated)
+                            self._final_response_sent = delivered and not unclosed_think_block
                     return
 
                 if commentary_text is not None:
@@ -414,7 +419,10 @@ class GatewayStreamConsumer:
             # stream_task timeout (gateway/run.py) can cancel us while
             # waiting on a slow Telegram API call — without this flag the
             # gateway falls through to the normal send path.
-            if self._already_sent:
+            # If cancellation happens while a think block is still open, the
+            # streamed prefix is incomplete; let the gateway final-send path
+            # deliver the full response instead of suppressing it.
+            if self._already_sent and not self._in_think_block:
                 self._final_response_sent = True
         except Exception as e:
             logger.error("Stream consumer error: %s", e)
