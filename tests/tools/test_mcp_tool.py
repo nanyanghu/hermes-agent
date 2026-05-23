@@ -280,6 +280,44 @@ class TestToolHandler:
 
 
 class TestRunOnMCPLoopInterrupts:
+    def test_completed_mcp_call_wins_over_late_interrupt(self):
+        import tools.mcp_tool as mcp_mod
+        from tools.interrupt import set_interrupt
+
+        class _FakeLoop:
+            def is_running(self):
+                return True
+
+        future = MagicMock()
+        future.done.return_value = True
+        future.result.return_value = "done"
+
+        async def _already_done():
+            return "done"
+
+        def _schedule_completed(coro, loop):
+            coro.close()
+            return future
+
+        old_loop = mcp_mod._mcp_loop
+        old_thread = mcp_mod._mcp_thread
+        waiter_tid = threading.current_thread().ident
+        mcp_mod._mcp_loop = _FakeLoop()
+        mcp_mod._mcp_thread = None
+
+        try:
+            set_interrupt(True, waiter_tid)
+            with patch(
+                "tools.mcp_tool.asyncio.run_coroutine_threadsafe",
+                side_effect=_schedule_completed,
+            ):
+                assert mcp_mod._run_on_mcp_loop(_already_done(), timeout=2) == "done"
+            future.cancel.assert_not_called()
+        finally:
+            set_interrupt(False, waiter_tid)
+            mcp_mod._mcp_loop = old_loop
+            mcp_mod._mcp_thread = old_thread
+
     def test_interrupt_cancels_waiting_mcp_call(self):
         import tools.mcp_tool as mcp_mod
         from tools.interrupt import set_interrupt
