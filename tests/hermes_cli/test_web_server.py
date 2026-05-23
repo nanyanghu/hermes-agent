@@ -2,8 +2,10 @@
 
 import os
 import json
+import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -264,6 +266,26 @@ class TestWebServerEndpoints:
         resp = self.client.get("/api/auth/session-token")
         assert resp.status_code == 200
         assert resp.json()["token"] == _SESSION_TOKEN
+
+    def test_anthropic_oauth_status_reads_env_token(self, monkeypatch):
+        """Anthropic OAuth status should fall back to env tokens without crashing."""
+        from hermes_cli.web_server import _anthropic_oauth_status
+
+        fake_adapter = SimpleNamespace(
+            read_hermes_oauth_credentials=lambda: None,
+            read_claude_code_credentials=lambda: None,
+            _HERMES_OAUTH_FILE=Path("oauth.json"),
+        )
+        monkeypatch.setitem(sys.modules, "agent.anthropic_adapter", fake_adapter)
+        monkeypatch.setenv("ANTHROPIC_TOKEN", "sk-ant-test-token-123456")
+        monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+
+        status = _anthropic_oauth_status()
+
+        assert status["logged_in"] is True
+        assert status["source"] == "env_var"
+        assert status["source_label"] == "ANTHROPIC_TOKEN environment variable"
+        assert status["token_preview"].endswith("123456")
 
     def test_path_traversal_blocked(self):
         """Verify URL-encoded path traversal is blocked."""
