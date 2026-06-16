@@ -124,6 +124,8 @@ class GatewayStreamConsumer:
             self._queue.put((_COMMENTARY, text))
 
     def _reset_segment_state(self, *, preserve_no_edit: bool = False) -> None:
+        self._in_think_block = False
+        self._think_buffer = ""
         if preserve_no_edit and self._message_id == "__no_edit__":
             return
         self._message_id = None

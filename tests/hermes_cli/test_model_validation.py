@@ -436,15 +436,15 @@ class TestValidateApiNotFound:
     def test_warning_includes_suggestions(self):
         result = _validate("anthropic/claude-opus-4.5")
         assert result["accepted"] is True
-        # Close match auto-corrects; less similar inputs show suggestions
-        assert "Auto-corrected" in result["message"] or "Similar models" in result["message"]
+        assert "Similar models" in result["message"]
 
-    def test_auto_correction_returns_corrected_model(self):
-        """When a very close match exists, validate returns corrected_model."""
+    def test_close_distinct_version_is_not_auto_corrected(self):
+        """Very close matches can still be intentional hidden/new model IDs."""
         result = _validate("anthropic/claude-opus-4.5")
         assert result["accepted"] is True
-        assert result.get("corrected_model") == "anthropic/claude-opus-4.6"
-        assert result["recognized"] is True
+        assert result.get("corrected_model") is None
+        assert result["recognized"] is False
+        assert "not found" in result["message"]
 
     def test_dissimilar_model_shows_suggestions_not_autocorrect(self):
         """Models too different for auto-correction still get suggestions."""

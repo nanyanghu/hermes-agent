@@ -825,14 +825,13 @@ class TestFilterAndAccumulate:
         )
         assert c._accumulated == "Final answer"
 
-    def test_segment_reset_preserves_think_state(self):
-        """_reset_segment_state should NOT clear think-block filter state."""
+    def test_segment_reset_clears_think_state(self):
+        """Tool boundaries should not let an unclosed think block swallow later text."""
         c = _make_consumer()
         c._filter_and_accumulate("<think>start")
         c._reset_segment_state()
-        # Still inside think block — subsequent text should be suppressed
-        c._filter_and_accumulate("still hidden</think>visible")
-        assert c._accumulated == "visible"
+        c._filter_and_accumulate("Visible answer after tool")
+        assert c._accumulated == "Visible answer after tool"
 
 
 class TestFilterAndAccumulateIntegration:

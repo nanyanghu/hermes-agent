@@ -58,6 +58,12 @@ OPENROUTER_MODELS: list[tuple[str, str]] = [
 _openrouter_catalog_cache: list[tuple[str, str]] | None = None
 
 
+def _is_safe_model_autocorrection(requested: str, candidate: str) -> bool:
+    """Only auto-correct punctuation/case typos, not distinct model IDs."""
+    normalize = lambda value: "".join(ch.lower() for ch in value if ch.isalnum())
+    return bool(requested and candidate) and normalize(requested) == normalize(candidate)
+
+
 def _codex_curated_models() -> list[str]:
     """Derive the openai-codex curated list from codex_models.py.
 
@@ -1822,7 +1828,7 @@ def validate_requested_model(
 
             # Auto-correct if the top match is very similar (e.g. typo)
             auto = get_close_matches(requested_for_lookup, api_models, n=1, cutoff=0.9)
-            if auto:
+            if auto and _is_safe_model_autocorrection(requested_for_lookup, auto[0]):
                 return {
                     "accepted": True,
                     "persist": True,
@@ -1884,7 +1890,7 @@ def validate_requested_model(
                 }
             # Auto-correct if the top match is very similar (e.g. typo)
             auto = get_close_matches(requested_for_lookup, codex_models, n=1, cutoff=0.9)
-            if auto:
+            if auto and _is_safe_model_autocorrection(requested_for_lookup, auto[0]):
                 return {
                     "accepted": True,
                     "persist": True,
@@ -1927,7 +1933,7 @@ def validate_requested_model(
 
             # Auto-correct if the top match is very similar (e.g. typo)
             auto = get_close_matches(requested_for_lookup, api_models, n=1, cutoff=0.9)
-            if auto:
+            if auto and _is_safe_model_autocorrection(requested_for_lookup, auto[0]):
                 return {
                     "accepted": True,
                     "persist": True,
