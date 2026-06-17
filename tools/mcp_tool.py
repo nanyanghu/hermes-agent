@@ -1191,6 +1191,11 @@ def _run_on_mcp_loop(coro, timeout: float = 30):
         if deadline is not None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                if not future.done():
+                    future.cancel()
+                    raise concurrent.futures.TimeoutError(
+                        f"MCP call timed out after {timeout} seconds"
+                    )
                 return future.result(timeout=0)
             wait_timeout = min(wait_timeout, remaining)
 
