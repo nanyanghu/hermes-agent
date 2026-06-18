@@ -4,6 +4,7 @@ All tests use mocks -- no real MCP servers or subprocesses are started.
 """
 
 import asyncio
+import concurrent.futures
 import json
 import os
 import threading
@@ -280,6 +281,37 @@ class TestToolHandler:
 
 
 class TestRunOnMCPLoopInterrupts:
+    def test_completed_mcp_call_wins_over_late_interrupt(self):
+        import tools.mcp_tool as mcp_mod
+
+        async def _completed_call():
+            return "done"
+
+        completed = concurrent.futures.Future()
+        completed.set_result("done")
+        loop = MagicMock()
+        loop.is_running.return_value = True
+
+        old_loop = mcp_mod._mcp_loop
+        old_thread = mcp_mod._mcp_thread
+        mcp_mod._mcp_loop = loop
+        mcp_mod._mcp_thread = MagicMock()
+
+        def _schedule_completed(coro, loop_arg):
+            coro.close()
+            assert loop_arg is loop
+            return completed
+
+        try:
+            with patch(
+                "asyncio.run_coroutine_threadsafe",
+                side_effect=_schedule_completed,
+            ), patch("tools.interrupt.is_interrupted", return_value=True):
+                assert mcp_mod._run_on_mcp_loop(_completed_call(), timeout=2) == "done"
+        finally:
+            mcp_mod._mcp_loop = old_loop
+            mcp_mod._mcp_thread = old_thread
+
     def test_interrupt_cancels_waiting_mcp_call(self):
         import tools.mcp_tool as mcp_mod
         from tools.interrupt import set_interrupt
