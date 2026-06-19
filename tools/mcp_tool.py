@@ -165,6 +165,7 @@ _DEFAULT_CONNECT_TIMEOUT = 60    # seconds for initial connection per server
 _MAX_RECONNECT_RETRIES = 5
 _MAX_INITIAL_CONNECT_RETRIES = 3 # retries for the very first connection attempt
 _MAX_BACKOFF_SECONDS = 60
+_MCP_CANCEL_GRACE_SECONDS = 5.0
 
 # Environment variables that are safe to pass to stdio subprocesses
 _SAFE_ENV_KEYS = frozenset({
@@ -1179,12 +1180,21 @@ def _run_on_mcp_loop(coro, timeout: float = 30):
         loop = _mcp_loop
     if loop is None or not loop.is_running():
         raise RuntimeError("MCP event loop is not running")
-    future = asyncio.run_coroutine_threadsafe(coro, loop)
+    completion_event = threading.Event()
+
+    async def _tracked_coro():
+        try:
+            return await coro
+        finally:
+            completion_event.set()
+
+    future = asyncio.run_coroutine_threadsafe(_tracked_coro(), loop)
     deadline = None if timeout is None else time.monotonic() + timeout
 
     while True:
         if is_interrupted():
             future.cancel()
+            _drain_cancelled_mcp_future(future, completion_event)
             raise InterruptedError("User sent a new message")
 
         wait_timeout = 0.1
@@ -1198,6 +1208,35 @@ def _run_on_mcp_loop(coro, timeout: float = 30):
             return future.result(timeout=wait_timeout)
         except concurrent.futures.TimeoutError:
             continue
+
+
+def _drain_cancelled_mcp_future(future, completion_event: threading.Event) -> None:
+    """Wait briefly for a cancelled MCP coroutine to settle.
+
+    ``Future.cancel()`` only schedules cancellation on the MCP event loop.  If
+    the caller returns immediately, a side-effecting MCP request can keep using
+    the shared ClientSession while the next agent turn starts.  Drain the
+    terminal state so cancellation cleanup runs before we report interruption.
+    """
+    deadline = time.monotonic() + _MCP_CANCEL_GRACE_SECONDS
+
+    while not completion_event.is_set():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            logger.warning(
+                "Timed out waiting for interrupted MCP call to cancel; "
+                "background coroutine may still be running"
+            )
+            return
+        completion_event.wait(timeout=min(0.1, remaining))
+
+    try:
+        future.result(timeout=0)
+    except (concurrent.futures.CancelledError, Exception):
+        # The coroutine may surface a transport error while unwinding from
+        # cancellation. The tool result is already an interrupt, so just
+        # consume the terminal state and let the caller return that.
+        return
 
 
 def _interrupted_call_result() -> str:
