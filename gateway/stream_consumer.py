@@ -203,17 +203,21 @@ class GatewayStreamConsumer:
                             break
                         # Block-boundary check (mirrors cli.py logic)
                         if idx == 0:
+                            current_line = self._accumulated.rsplit("\n", 1)[-1]
                             is_boundary = (
                                 not self._accumulated
                                 or self._accumulated.endswith("\n")
+                                or current_line.strip() == ""
                             )
                         else:
                             preceding = buf[:idx]
                             last_nl = preceding.rfind("\n")
                             if last_nl == -1:
+                                current_line = self._accumulated.rsplit("\n", 1)[-1]
                                 is_boundary = (
                                     (not self._accumulated
-                                     or self._accumulated.endswith("\n"))
+                                     or self._accumulated.endswith("\n")
+                                     or current_line.strip() == "")
                                     and preceding.strip() == ""
                                 )
                             else:

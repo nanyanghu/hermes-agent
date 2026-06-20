@@ -796,6 +796,20 @@ class TestFilterAndAccumulate:
         # Leading whitespace before the tag is emitted, then block is stripped
         assert c._accumulated == "  visible"
 
+    def test_think_after_whitespace_split_across_deltas(self):
+        """Whitespace in a prior delta still counts as a think-block boundary."""
+        c = _make_consumer()
+        c._filter_and_accumulate("  ")
+        c._filter_and_accumulate("<think>hidden</think>visible")
+        assert c._accumulated == "  visible"
+
+    def test_think_after_whitespace_split_across_both_deltas(self):
+        """Boundary whitespace may be split before and inside the tag delta."""
+        c = _make_consumer()
+        c._filter_and_accumulate("  ")
+        c._filter_and_accumulate("  <think>hidden</think>visible")
+        assert c._accumulated == "    visible"
+
     def test_flush_think_buffer_on_non_tag(self):
         """Partial tag that turns out not to be a tag is flushed."""
         c = _make_consumer()

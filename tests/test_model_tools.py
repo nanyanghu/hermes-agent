@@ -156,7 +156,7 @@ class TestPreToolCallBlocking:
         assert result == {"ok": True}
 
     def test_skip_flag_prevents_double_block_check(self, monkeypatch):
-        """When skip_pre_tool_call_hook=True, blocking is not checked (caller did it)."""
+        """When skip_pre_tool_call_hook=True, the pre hook is not fired again."""
         hook_calls = []
 
         def fake_invoke_hook(hook_name, **kwargs):
@@ -170,9 +170,7 @@ class TestPreToolCallBlocking:
         handle_function_call("web_search", {"q": "test"}, task_id="t1",
                              skip_pre_tool_call_hook=True)
 
-        # Hook still fires for observer notification, but get_pre_tool_call_block_message
-        # is not called — invoke_hook fires directly in the skip=True branch.
-        assert "pre_tool_call" in hook_calls
+        assert "pre_tool_call" not in hook_calls
         assert "post_tool_call" in hook_calls
 
 
